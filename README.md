@@ -42,7 +42,7 @@ Updates appear in the Catalog like any other plugin.
 Download `friends-recommend_<version>.zip` from [Releases](https://github.com/itsZeebo/jelly-recs/releases). Unzip it into `<jellyfin data>/plugins/FriendsRecommend_<version>/` and restart Jellyfin. On the official Docker image, the data folder is `/config`.
 
 ## Releasing
-Push a tag such as `v1.0.1.0`. The `release` workflow then:
+Run the `release` workflow from the Actions tab with a version such as `1.0.1.0`, or push a tag such as `v1.0.1.0`. The workflow then:
 1. runs the tests;
 2. builds the zip;
 3. adds the new version to `manifest.json`, keeping every previous version;
