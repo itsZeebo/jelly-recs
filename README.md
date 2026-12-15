@@ -24,22 +24,31 @@ Jellyfin collections can sort by "unplayed" for each user, but in Jellyfin 12.4 
 
 ## Install
 
-1. Get `Jellyfin.Plugin.FriendsRecommend.dll`, either from this repo's **Actions** tab (latest run → artifact `FriendsRecommend_1.0.0.0`) or by building it yourself:
-   ```bash
-   dotnet publish src/Jellyfin.Plugin.FriendsRecommend -c Release -o out
-   ```
-2. Copy it into a folder named `FriendsRecommend_1.0.0.0` inside Jellyfin's plugins directory:
-   - Docker (official image): `/config/plugins/FriendsRecommend_1.0.0.0/`
-   - Linux package: `/var/lib/jellyfin/plugins/FriendsRecommend_1.0.0.0/`
-   - Windows: `%ProgramData%\Jellyfin\Server\plugins\FriendsRecommend_1.0.0.0\`
-3. Restart Jellyfin.
-4. **Dashboard → Plugins → Friends Recommend:**
+1. In Jellyfin, go to **Dashboard → Plugins → Repositories**, click **+**, and add:
+   - **Name:** `Friends Recommend`
+   - **URL:** `https://github.com/itsZeebo/jelly-recs/releases/latest/download/manifest.json`
+2. Go to **Catalog**, open **Friends Recommend**, click **Install**, then restart Jellyfin.
+3. Go to **Dashboard → Plugins → Friends Recommend**:
    - set the collection name, the rule for pre-install favorites, and excluded users;
    - press **Preview** to see what would go in.
 
    The first sync runs automatically at startup. Press **Sync now** to run it again.
 
+Updates appear in the Catalog like any other plugin.
+
 **Note:** the collection appears as soon as Jellyfin restarts with the plugin installed. With the default rule it contains the old favorites that people have watched. If you change the rule afterwards, the next sync adjusts the collection.
+
+### Manual install
+Download `friends-recommend_<version>.zip` from [Releases](https://github.com/itsZeebo/jelly-recs/releases). Unzip it into `<jellyfin data>/plugins/FriendsRecommend_<version>/` and restart Jellyfin. On the official Docker image, the data folder is `/config`.
+
+## Releasing
+Push a tag such as `v1.0.1.0`. The `release` workflow then:
+1. runs the tests;
+2. builds the zip;
+3. adds the new version to `manifest.json`, keeping every previous version;
+4. publishes a GitHub release containing both files.
+
+Jellyfin reads the manifest from the latest release.
 
 ## Tell your users
 > Hearting a movie or show now recommends it to everyone, anonymously. Check the **Friends Recommend** collection for what others loved. Saw something outside Jellyfin and loved it? Heart it too.
@@ -65,3 +74,4 @@ Layout:
 - `Api/FriendsRecommendController.cs`: admin-only `GET /FriendsRecommend/Preview` and `POST /FriendsRecommend/Sync`.
 - `Configuration/`: settings and the dashboard page.
 - `scripts/favorites_report.py`: a one-off read-only report of how each user uses favorites.
+- `scripts/make_manifest.py`: builds the plugin repository manifest (used by the release workflow).

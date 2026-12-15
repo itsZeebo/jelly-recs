@@ -1,0 +1,53 @@
+name: release
+
+# Push a tag like v1.0.0.0 to publish a release. Each release carries the plugin zip and
+# a manifest.json listing every version, so Jellyfin can use this repository URL:
+#   https://github.com/itsZeebo/jelly-recs/releases/latest/download/manifest.json
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version from tag
+        id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Build zip
+        run: |
+          V=${{ steps.v.outputs.version }}
+          dotnet publish src/Jellyfin.Plugin.FriendsRecommend -c Release -o out \
+            -p:AssemblyVersion=$V -p:FileVersion=$V
+          mkdir -p pkg && cp out/Jellyfin.Plugin.FriendsRecommend.dll pkg/
+          (cd pkg && zip -X ../friends-recommend_$V.zip Jellyfin.Plugin.FriendsRecommend.dll)
+
+      - name: Manifest
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern manifest.json --output previous.json || echo "no previous release"
+          python3 scripts/make_manifest.py --version $V --zip friends-recommend_$V.zip \
+            --source-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/friends-recommend_$V.zip" \
+            --previous previous.json --changelog "See release $GITHUB_REF_NAME" --out manifest.json
+          cat manifest.json
+
+      - name: Publish release
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Friends Recommend $V" \
+            --notes "Jellyfin 12.4+. Repository URL: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/manifest.json" \
+            friends-recommend_$V.zip manifest.json
