@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Friends Recommend</title>
+</head>
+<body>
+    <div id="FriendsRecommendConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <h2 class="sectionTitle">Friends Recommend</h2>
+                <p>Everyone's favorited movies and series go into one shared, anonymous collection. Favorited episodes and seasons are ignored. Each person sees the titles they haven't watched first.</p>
+
+                <form id="FriendsRecommendConfigForm">
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="frCollectionName">Collection name</label>
+                        <input id="frCollectionName" name="CollectionName" type="text" is="emby-input" required />
+                    </div>
+
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="frPreLaunchMode">Favorites that existed before the plugin was installed</label>
+                        <select is="emby-select" id="frPreLaunchMode" name="PreLaunchMode" class="emby-select-withcolor emby-select">
+                            <option value="WatchedOnly">Count only if that person watched it (recommended)</option>
+                            <option value="All">Count all of them</option>
+                            <option value="None">Ignore them; start from scratch</option>
+                        </select>
+                        <div class="fieldDescription">Favorites made after installation always count, watched or not.</div>
+                    </div>
+
+                    <h3 class="sectionTitle">Excluded users</h3>
+                    <div class="fieldDescription">Favorites from these users never appear in the collection.</div>
+                    <div id="frUsers" class="checkboxList paperList" style="padding:.5em 1em;"></div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                    </div>
+                </form>
+
+                <h3 class="sectionTitle" style="margin-top:2em;">Preview &amp; sync</h3>
+                <div class="fieldDescription">The preview shows counts only, never who favorited what. Save your settings first.</div>
+                <div style="display:flex;gap:1em;margin:1em 0;">
+                    <button is="emby-button" type="button" id="frPreview" class="raised emby-button"><span>Preview</span></button>
+                    <button is="emby-button" type="button" id="frSync" class="raised emby-button"><span>Sync now</span></button>
+                </div>
+                <pre id="frResult" style="white-space:pre-wrap;"></pre>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '6c1f3a52-8f0e-4d6b-9a57-2f8e5b7c4d19';
+                var page = document.querySelector('#FriendsRecommendConfigPage');
+
+                function norm(id) { return (id || '').replace(/-/g, '').toLowerCase(); }
+
+                function show(r) {
+                    var lines = [
+                        r.Applied ? 'Sync done.' : 'Preview (nothing changed):',
+                        'Launch snapshot: ' + (r.LaunchUtc ? new Date(r.LaunchUtc).toLocaleString() : 'not taken yet (the first sync takes it)'),
+                        'Movie/series favorites: ' + r.TotalFavorites + ' (' + r.PreLaunchFavorites + ' from before launch)',
+                        'Not counted because of the pre-launch rule: ' + r.PreLaunchNotCounted,
+                        'People contributing: ' + r.ContributingUsers,
+                        'Titles in collection: ' + r.CollectionSize,
+                        (r.Applied ? 'Added: ' : 'Would add: ') + r.Added + ', ' + (r.Applied ? 'removed: ' : 'would remove: ') + r.Removed
+                    ];
+                    page.querySelector('#frResult').textContent = lines.join('\n');
+                }
+
+                function call(method, path) {
+                    Dashboard.showLoadingMsg();
+                    return ApiClient.ajax({ type: method, url: ApiClient.getUrl(path), dataType: 'json' })
+                        .then(show)
+                        .catch(function () { page.querySelector('#frResult').textContent = 'Request failed. Check the server log.'; })
+                        .finally(function () { Dashboard.hideLoadingMsg(); });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(function (res) {
+                        var config = res[0], users = res[1];
+                        var excluded = (config.ExcludedUserIds || []).map(norm);
+                        page.querySelector('#frCollectionName').value = config.CollectionName;
+                        page.querySelector('#frPreLaunchMode').value = config.PreLaunchMode;
+                        var list = page.querySelector('#frUsers');
+                        list.innerHTML = '';
+                        users.sort(function (a, b) { return a.Name.localeCompare(b.Name); }).forEach(function (u) {
+                            var label = document.createElement('label');
+                            label.style.display = 'block';
+                            var cb = document.createElement('input');
+                            cb.type = 'checkbox';
+                            cb.setAttribute('is', 'emby-checkbox');
+                            cb.dataset.userId = u.Id;
+                            cb.checked = excluded.indexOf(norm(u.Id)) !== -1;
+                            var span = document.createElement('span');
+                            span.textContent = u.Name;
+                            label.appendChild(cb);
+                            label.appendChild(span);
+                            list.appendChild(label);
+                        });
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#FriendsRecommendConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.CollectionName = page.querySelector('#frCollectionName').value.trim() || 'Friends Recommend';
+                        config.PreLaunchMode = page.querySelector('#frPreLaunchMode').value;
+                        config.ExcludedUserIds = Array.prototype.map.call(
+                            page.querySelectorAll('#frUsers input:checked'), function (cb) { return cb.dataset.userId; });
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                    return false;
+                });
+
+                page.querySelector('#frPreview').addEventListener('click', function () { call('GET', 'FriendsRecommend/Preview'); });
+                page.querySelector('#frSync').addEventListener('click', function () { call('POST', 'FriendsRecommend/Sync'); });
+            })();
+        </script>
+    </div>
+</body>
+</html>

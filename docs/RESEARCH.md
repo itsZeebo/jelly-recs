@@ -30,7 +30,7 @@ No existing project does **one anonymous, server-wide "friends recommend" list b
 - **Collections (BoxSets):**
   - Visible to everyone who can access the library the items come from.
   - Show a series as a single poster.
-  - A collection's `DisplayOrder` can be any `ItemSortBy` value, and the server sorts **for each user**. With `DisplayOrder = IsUnplayed`, each person sees what they haven't watched first and what they've watched last, with a checkmark (`BoxSet.Sort` → `LibraryManager.Sort(items, user, …)` → `IsUnplayedComparer`).
+  - A collection's `DisplayOrder` can be any `ItemSortBy` value, and the server sorts **for each user**. ~~With `DisplayOrder = IsUnplayed`, each person sees what they haven't watched first.~~ **Wrong, found in end-to-end testing:** `IsPlayedComparer` and `IsUnplayedComparer` both declare `Type => ItemSortBy.IsUnplayed`, and `GetComparer` takes the first match. On 12.4 that put *watched* titles first. The bug is also in 10.11 and on current master.
   - `DisplayOrder = Default` keeps the order the plugin set instead (e.g. most-favorited or most recent first).
   - A shared collection **cannot hide** items per user. "Unwatched first" is the closest native equivalent.
 - **Playlists:** adding a series adds **every episode** (`Playlist.GetPlaylistItems` → `Folder`), so playlists are a poor fit for TV recommendations.
@@ -41,7 +41,7 @@ No existing project does **one anonymous, server-wide "friends recommend" list b
 ### 1. "Friends Recommend" collection fed by favorites ⭐ recommended
 - **Send:** tap the heart. Every app has it, and there's nothing to explain.
 - **Receive:** one shared collection, "❤️ Friends Recommend", anonymous, kept in sync by the plugin.
-- **Ordering:** unwatched first, for each user. This is native and verified in the source above, but some clients may apply their own sort and override it, which needs testing.
+- **Ordering:** ~~unwatched first, for each user~~ not possible because of the Jellyfin bug above. v1 uses the same order for everyone instead: most recommended first, then newest.
 - **Implementation:** a small plugin. It listens to `UserDataSaved`, with a scheduled full rebuild as a safety net. No extra container.
 
 Risks, and how to handle them:
